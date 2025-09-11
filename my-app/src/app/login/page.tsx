@@ -1,8 +1,8 @@
 'use client';
 
 import Image from 'next/image';
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState, useEffect } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -19,6 +19,15 @@ export default function LoginPage() {
 
   const supabase = supabaseBrowser();
   const router = useRouter();
+  const searchParams = useSearchParams();
+
+  useEffect(() => {
+    // Check for OAuth errors
+    const error = searchParams.get('error');
+    if (error) {
+      setError(decodeURIComponent(error));
+    }
+  }, [searchParams]);
 
   const toggleMode = () =>
     setView(view === 'login' ? 'signup' : 'login');
@@ -147,7 +156,7 @@ export default function LoginPage() {
             onClick={() =>
               supabase.auth.signInWithOAuth({
                 provider: 'google',
-                options: { redirectTo: `${location.origin}/dashboard` },
+                options: { redirectTo: `${location.origin}/auth/callback` },
               })
             }
           >

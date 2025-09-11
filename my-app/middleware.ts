@@ -63,6 +63,11 @@ export async function middleware(request: NextRequest) {
     }
   }
 
+  // Allow auth callback route to proceed without authentication
+  if (request.nextUrl.pathname.startsWith('/auth/callback')) {
+    return response
+  }
+
   // Public routes - redirect to dashboard if already authenticated
   if (request.nextUrl.pathname === '/login' || request.nextUrl.pathname === '/') {
     if (user && request.nextUrl.pathname === '/login') {
