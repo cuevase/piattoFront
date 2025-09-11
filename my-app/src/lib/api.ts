@@ -640,6 +640,22 @@ export async function apiDelete(endpoint: string, headers?: Record<string, strin
   return response.json()
 } 
 
+// Fill stock data from a completed task into inventory table
+export async function fillStockData(payload: {
+  shipment_id: string
+  fecha: string
+  inv_inicial?: boolean
+  ingreso?: boolean
+  produccion_proyectada?: boolean
+  produccion_real?: boolean
+  venta_real_explosion?: boolean
+  sobrante_producido?: boolean
+  venta_carta?: boolean
+  inv_final?: boolean
+}) {
+  return apiPost('/fill-stock-data', payload)
+}
+
 // ==========================================
 // DATA DASHBOARD API CALLS
 // ==========================================

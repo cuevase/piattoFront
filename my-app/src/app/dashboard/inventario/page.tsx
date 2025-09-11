@@ -22,6 +22,7 @@ export default function InventarioPage() {
   const [selectedSede, setSelectedSede] = useState<number | null>(null)
   const [selectedIngredient, setSelectedIngredient] = useState<string | null>(null)
   const [searchTerm, setSearchTerm] = useState('')
+  const [selectedStatus, setSelectedStatus] = useState<string>('all')
   const [company, setCompany] = useState<any>(null)
 
   const supabase = supabaseBrowser()
@@ -188,6 +189,15 @@ export default function InventarioPage() {
   }
 
   const filteredStockData = (stockData || []).filter(item => {
+    // Status filter
+    if (selectedStatus !== 'all') {
+      const itemStatus = getStockStatus(item.inv_final).status
+      if (selectedStatus === 'bajo' && itemStatus !== 'low') return false
+      if (selectedStatus === 'ok' && itemStatus !== 'ok') return false
+      if (selectedStatus === 'sin-stock' && itemStatus !== 'out') return false
+    }
+    
+    // Search filter
     if (!searchTerm) return true
     
     const sedeName = getSedeName(item.sede_id).toLowerCase()
@@ -199,10 +209,10 @@ export default function InventarioPage() {
            clientName.includes(searchTerm.toLowerCase())
   })
 
-  const getStockStatus = (invFinal: number) => {
-    if (invFinal <= 0) return { status: 'out', color: 'bg-red-100 text-red-800', icon: TrendingDown }
-    if (invFinal < 10) return { status: 'low', color: 'bg-yellow-100 text-yellow-800', icon: TrendingDown }
-    return { status: 'ok', color: 'bg-green-100 text-green-800', icon: TrendingUp }
+  function getStockStatus(invFinal: number) {
+    if (invFinal <= 0) return { status: 'out' as const, color: 'bg-red-100 text-red-800', icon: TrendingDown }
+    if (invFinal < 10) return { status: 'low' as const, color: 'bg-yellow-100 text-yellow-800', icon: TrendingDown }
+    return { status: 'ok' as const, color: 'bg-green-100 text-green-800', icon: TrendingUp }
   }
 
   return (
@@ -270,7 +280,7 @@ export default function InventarioPage() {
           </div>
 
           {/* Specific Filters */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             {/* Sede Filter */}
             {(viewMode === 'sede' || viewMode === 'ingredient-sede') && (
               <div className="space-y-2">
@@ -310,6 +320,22 @@ export default function InventarioPage() {
                 </select>
               </div>
             )}
+
+            {/* Status Filter */}
+            <div className="space-y-2">
+              <Label htmlFor="status-select" className="text-purple-700">Estado</Label>
+              <select
+                id="status-select"
+                value={selectedStatus}
+                onChange={(e) => setSelectedStatus(e.target.value)}
+                className="w-full p-2 border border-purple-200 rounded-md focus:border-purple-500 focus:ring-1 focus:ring-purple-500"
+              >
+                <option value="all">Todos los estados</option>
+                <option value="ok">Stock OK</option>
+                <option value="bajo">Stock Bajo</option>
+                <option value="sin-stock">Sin Stock</option>
+              </select>
+            </div>
 
             {/* Search Filter */}
             <div className="space-y-2">

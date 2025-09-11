@@ -729,7 +729,7 @@ export default function ShipmentDetailPage() {
                   <Loader2 className="h-8 w-8 animate-spin mx-auto mb-4 text-purple-600" />
                   <p className="text-gray-600">Cargando órdenes de compra...</p>
                 </div>
-              ) : purchasePresentations ? (
+              ) : purchasePresentations?.summary ? (
                 <>
                   {/* Summary Cards */}
                   <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
@@ -738,7 +738,7 @@ export default function ShipmentDetailPage() {
                         <div className="flex items-center justify-between">
                           <div>
                             <p className="text-sm text-gray-600">Total Proveedores</p>
-                            <p className="text-2xl font-bold text-green-700">{purchasePresentations.summary.total_suppliers}</p>
+                            <p className="text-2xl font-bold text-green-700">{purchasePresentations?.summary?.total_suppliers ?? 0}</p>
                           </div>
                           <Truck className="h-6 w-6 text-green-600" />
                         </div>
@@ -749,7 +749,7 @@ export default function ShipmentDetailPage() {
                         <div className="flex items-center justify-between">
                           <div>
                             <p className="text-sm text-gray-600">Total Ingredientes</p>
-                            <p className="text-2xl font-bold text-blue-700">{purchasePresentations.summary.total_ingredients}</p>
+                            <p className="text-2xl font-bold text-blue-700">{purchasePresentations?.summary?.total_ingredients ?? 0}</p>
                           </div>
                           <Package className="h-6 w-6 text-blue-600" />
                         </div>
@@ -760,7 +760,7 @@ export default function ShipmentDetailPage() {
                         <div className="flex items-center justify-between">
                           <div>
                             <p className="text-sm text-gray-600">Total Presentaciones</p>
-                            <p className="text-2xl font-bold text-purple-700">{purchasePresentations.summary.total_presentations}</p>
+                            <p className="text-2xl font-bold text-purple-700">{purchasePresentations?.summary?.total_presentations ?? 0}</p>
                           </div>
                           <ShoppingCart className="h-6 w-6 text-purple-600" />
                         </div>
@@ -771,7 +771,7 @@ export default function ShipmentDetailPage() {
                         <div className="flex items-center justify-between">
                           <div>
                             <p className="text-sm text-gray-600">Costo Total</p>
-                            <p className="text-2xl font-bold text-orange-700">{formatCurrency(purchasePresentations.summary.total_cost)}</p>
+                            <p className="text-2xl font-bold text-orange-700">{formatCurrency(purchasePresentations?.summary?.total_cost ?? 0)}</p>
                           </div>
                           <DollarSign className="h-6 w-6 text-orange-600" />
                         </div>
@@ -781,7 +781,7 @@ export default function ShipmentDetailPage() {
 
                   {/* Suppliers List */}
                   <div className="space-y-4">
-                    {purchasePresentations.suppliers.map((supplier: any, index: number) => (
+                    {(purchasePresentations?.suppliers || []).map((supplier: any, index: number) => (
                       <Card key={index} className="border-gray-200">
                         <CardHeader>
                           <CardTitle className="flex items-center justify-between">

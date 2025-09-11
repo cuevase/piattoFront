@@ -12,7 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { supabaseBrowser } from "@/app/lib/supabase-browser"
 import { CreateShipmentModal } from "@/components/CreateShipmentModal"
-import { apiGet, apiPost, apiPut, apiDelete, getCompanyInfo, getCompanyClients } from "@/lib/api"
+import { apiGet, apiPost, apiPut, apiDelete, getCompanyInfo, getCompanyClients, getClientSedes } from "@/lib/api"
 
 interface Componente {
   componente_id: number
@@ -52,6 +52,7 @@ interface Cliente {
 
 export default function MenuGenerator() {
   const [fechaInicio, setFechaInicio] = useState("")
+  const [dias, setDias] = useState<number>(7)
   const [clientesSeleccionados, setClientesSeleccionados] = useState<number[]>([])
   const [clientes, setClientes] = useState<Cliente[]>([])
   const [loading, setLoading] = useState(false)
@@ -82,9 +83,16 @@ export default function MenuGenerator() {
   // Task delegation modal state
   const [showTaskDelegationModal, setShowTaskDelegationModal] = useState(false)
   const [delegatingTask, setDelegatingTask] = useState(false)
+  const [delegationLoading, setDelegationLoading] = useState(false)
   
   // Calendar view state
   const [currentClientIndex, setCurrentClientIndex] = useState(0)
+  const [resultsView, setResultsView] = useState<'list' | 'calendar'>('list')
+  const [clientSedes, setClientSedes] = useState<Record<number, any[]>>({})
+  const [selectedClientFilter, setSelectedClientFilter] = useState<number | 'all'>('all')
+  const [selectedSedeFilter, setSelectedSedeFilter] = useState<number | 'all'>('all')
+  const [selectedSedeForClient, setSelectedSedeForClient] = useState<Record<number, number | null>>({})
+  const [currentSedeIndexByClient, setCurrentSedeIndexByClient] = useState<Record<number, number>>({})
   
   const router = useRouter()
   const supabase = supabaseBrowser()
@@ -199,6 +207,23 @@ export default function MenuGenerator() {
         }))
         
         setClientes(transformedClients)
+
+        // Fetch sedes for each client to enable filtering by sede
+        const sedesResults = await Promise.all(
+          transformedClients.map(async (c: Cliente) => {
+            try {
+              const sedes = await getClientSedes(c.id)
+              return { clientId: c.id, sedes: sedes || [] }
+            } catch {
+              return { clientId: c.id, sedes: [] }
+            }
+          })
+        )
+        const sedesMap = sedesResults.reduce((acc: Record<number, any[]>, curr) => {
+          acc[curr.clientId] = curr.sedes
+          return acc
+        }, {})
+        setClientSedes(sedesMap)
       }
     } catch (error) {
       console.error('Error fetching company and clients:', error)
@@ -366,6 +391,7 @@ export default function MenuGenerator() {
     if (!planGenerado) return
     
     setDelegatingTask(true)
+    setDelegationLoading(true)
     
     try {
       // Get company info to include empresa_id
@@ -413,17 +439,16 @@ export default function MenuGenerator() {
         }
       }
       
-      // Show success notification
-      alert('✅ Tarea delegada a sofIA exitosamente. Puedes ver el progreso en el Dashboard de Tareas.')
-      
-      // Redirect to tasks page
-      router.push('/dashboard/tasks')
+      // Optionally fetch ingredient summary/result right away if backend returns it later.
+      // For now, we simply show a success banner inline and keep the user on the page.
+      setIngredientsSummary(null) // placeholder to refresh later if needed
       
     } catch (error) {
       console.error('Error delegating task:', error)
       alert('❌ Error al delegar la tarea. Por favor intenta de nuevo.')
     } finally {
       setDelegatingTask(false)
+      setDelegationLoading(false)
       setShowTaskDelegationModal(false)
     }
   }
@@ -553,6 +578,51 @@ export default function MenuGenerator() {
       setJobProgress("")
       setJobStartTime(null)
       setElapsedTime(0)
+    }
+  }
+
+  // New simple generator using POST /generate-simple-menus
+  const generateSimplePlan = async () => {
+    if (!fechaInicio || clientesSeleccionados.length === 0) {
+      setError("Por favor selecciona una fecha de inicio y al menos un cliente")
+      return
+    }
+
+    setLoading(true)
+    setError(null)
+    setPlanGenerado(null)
+
+    try {
+      const body = {
+        clientes: clientesSeleccionados,
+        fecha_inicio: fechaInicio,
+        dias: dias,
+      }
+
+      const resp = await apiPost('/generate-simple-menus', body)
+
+      if (!resp || !resp.plan) {
+        throw new Error('Formato de respuesta inválido')
+      }
+
+      // Adapt response to PlanResponse shape if needed
+      const normalizedPlan = {
+        status: resp.success ? 'success' : 'error',
+        plan: resp.plan.map((p: any) => ({
+          cliente_id: p.cliente_id,
+          cliente_nombre: p.cliente_nombre || `Cliente ${p.cliente_id}`,
+          menus: p.menus
+        }))
+      } as PlanResponse
+
+      setPlanGenerado(normalizedPlan)
+      initializeQuantities()
+    } catch (err) {
+      console.error('Error generating simple plan:', err)
+      const errorMessage = err instanceof Error ? err.message : 'Unknown error occurred'
+      setError(errorMessage)
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -727,6 +797,18 @@ export default function MenuGenerator() {
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-6">
+          {/* Mode selector & legend */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="bg-purple-50 border border-purple-200 rounded-lg p-3">
+              <div className="text-sm text-purple-800 font-semibold mb-1">Generar Menús algoritmo</div>
+              <p className="text-sm text-purple-700">Usa el planificador avanzado con seguimiento de job.</p>
+            </div>
+            <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+              <div className="text-sm text-blue-800 font-semibold mb-1">Generar Menús nuevo</div>
+              <p className="text-sm text-blue-700">Generación rápida: selecciona clientes, fecha y días.</p>
+            </div>
+          </div>
+
           {/* Date Input */}
           <div className="space-y-2">
             <Label htmlFor="fecha" className="text-purple-700 font-medium">
@@ -782,13 +864,36 @@ export default function MenuGenerator() {
             )}
           </div>
 
+          {/* Days input for simple generator */}
+          <div className="space-y-2">
+            <Label htmlFor="dias" className="text-purple-700 font-medium">Días a generar (nuevo)</Label>
+            <Input
+              id="dias"
+              type="number"
+              min={1}
+              max={31}
+              value={dias}
+              onChange={(e) => setDias(Math.max(1, Math.min(31, Number(e.target.value))))}
+              className="border-purple-200 focus:border-purple-500 focus:ring-purple-500 max-w-[200px]"
+            />
+          </div>
+
           {error && (
             <Alert className="border-red-200 bg-red-50">
               <AlertDescription className="text-red-800">{error}</AlertDescription>
             </Alert>
           )}
 
-          {/* Generate Button */}
+          {/* Result filters (post-generation) */}
+          {planGenerado && (
+            <div className="flex items-center justify-end gap-2">
+              <Button variant={resultsView === 'list' ? 'default' : 'outline'} size="sm" onClick={() => setResultsView('list')} className={resultsView === 'list' ? 'bg-purple-600 hover:bg-purple-700' : ''}>Compacta</Button>
+              <Button variant={resultsView === 'calendar' ? 'default' : 'outline'} size="sm" onClick={() => setResultsView('calendar')} className={resultsView === 'calendar' ? 'bg-purple-600 hover:bg-purple-700' : ''}>Calendario</Button>
+            </div>
+          )}
+
+          {/* Generate Buttons */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <Button
             onClick={generatePlan}
             disabled={loading || !fechaInicio || clientesSeleccionados.length === 0}
@@ -797,15 +902,34 @@ export default function MenuGenerator() {
             {loading ? (
               <>
                 <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                Generando Plan...
+                  Generando (algoritmo)...
               </>
             ) : (
               <>
                 <Sparkles className="h-4 w-4 mr-2" />
-                Generar Plan de Menús
+                  Generar menús algoritmo
               </>
             )}
           </Button>
+            <Button
+              onClick={generateSimplePlan}
+              disabled={loading || !fechaInicio || clientesSeleccionados.length === 0}
+              variant="outline"
+              className="w-full border-blue-300 text-blue-800 hover:bg-blue-50"
+            >
+              {loading ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Generando (nuevo)...
+                </>
+              ) : (
+                <>
+                  <CalendarDays className="h-4 w-4 mr-2" />
+                  Generar menús nuevo
+                </>
+              )}
+            </Button>
+          </div>
         </CardContent>
       </Card>
 
@@ -994,193 +1118,155 @@ export default function MenuGenerator() {
               <Sparkles className="h-5 w-5 mr-2" />
               Delegar a sofIA
             </Button>
+            {delegationLoading && (
+              <div className="w-full max-w-xl">
+                <div className="bg-purple-50 border border-purple-200 rounded-lg p-4 text-center">
+                  <Loader2 className="h-5 w-5 text-purple-600 mx-auto mb-2 animate-spin" />
+                  <p className="text-sm text-purple-700">Procesando con sofIA... Esta operación puede tomar unos segundos.</p>
+                </div>
+              </div>
+            )}
           </div>
 
-          {/* Calendar View */}
+          {/* Compact vertical results (no horizontal scroll) */}
           <div className="space-y-6">
-            {/* Client Navigation */}
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-4">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setCurrentClientIndex(Math.max(0, currentClientIndex - 1))}
-                  disabled={currentClientIndex === 0}
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </Button>
-                
-                <div className="text-center">
-                  <h2 className="text-xl font-semibold text-gray-900 flex items-center gap-2">
-                    <Users className="h-5 w-5 text-purple-600" />
-                    {getCurrentClient()?.cliente_nombre || `Cliente ${currentClientIndex + 1}`}
-                  </h2>
-                  <p className="text-sm text-gray-600">
-                    Cliente {currentClientIndex + 1} de {planGenerado.plan.length}
-                  </p>
-                </div>
-                
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setCurrentClientIndex(Math.min(planGenerado.plan.length - 1, currentClientIndex + 1))}
-                  disabled={currentClientIndex === planGenerado.plan.length - 1}
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </Button>
-              </div>
+            {planGenerado.plan
+              .filter((_, idx) => idx === currentClientIndex)
+              .map((clientePlan, cIdx) => {
+              const menusPorFecha = clientePlan.menus.reduce((acc: Record<string, Menu[]>, m: Menu) => {
+                if (!acc[m.fecha]) acc[m.fecha] = []
+                acc[m.fecha].push(m)
+                return acc
+              }, {})
+              const fechas = Object.keys(menusPorFecha).sort()
+            return (
+                <Card key={cIdx} className="border-purple-200">
+                  <CardHeader className="pb-2">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setCurrentClientIndex(Math.max(0, currentClientIndex - 1))}
+                          disabled={currentClientIndex === 0}
+                        >
+                          <ChevronLeft className="h-4 w-4" />
+                        </Button>
+                        <CardTitle className="text-lg font-semibold text-purple-900 flex items-center gap-2">
+                          <Users className="h-5 w-5 text-purple-600" />
+                          {clientePlan.cliente_nombre || `Cliente ${clientePlan.cliente_id}`}
+                  </CardTitle>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setCurrentClientIndex(Math.min(planGenerado.plan.length - 1, currentClientIndex + 1))}
+                          disabled={currentClientIndex === planGenerado.plan.length - 1}
+                        >
+                          <ChevronRight className="h-4 w-4" />
+                        </Button>
+                                      </div>
 
-              {/* Summary Stats */}
-              <div className="flex items-center gap-4">
-                <div className="text-center">
-                  <p className="text-sm text-gray-600">Total Menús</p>
-                  <p className="text-xl font-bold text-purple-600">{getTotalMenus()}</p>
-                </div>
-                <div className="text-center">
-                  <p className="text-sm text-gray-600">Costo Total</p>
-                  <p className="text-xl font-bold text-green-600">{formatCurrency(getTotalCost())}</p>
-                </div>
-              </div>
-            </div>
-
-            {/* Calendar Grid */}
-            <div className="bg-white rounded-lg shadow-sm border">
-              <div className="overflow-x-auto">
-                <div className="min-w-max">
-                  {/* Day Headers */}
-                  <div className="grid" style={{ gridTemplateColumns: `repeat(${getCurrentWeekDates().length}, minmax(200px, 1fr))` }}>
-                    {getCurrentWeekDates().map((date, dayIndex) => (
-                      <div key={dayIndex} className="text-center">
-                        <div className="bg-purple-100 p-3 border-b-2 border-purple-200">
-                          <h4 className="font-semibold text-purple-900 capitalize">
-                            {getDayName(date)}
-                          </h4>
-                          <p className="text-sm text-purple-700">
-                            {formatDate(date)}
-                          </p>
+                      {/* Sede arrows */}
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            const clientId = clientePlan.cliente_id
+                            const sedes = clientSedes[clientId] || []
+                            const idx = currentSedeIndexByClient[clientId] || 0
+                            const next = Math.max(0, idx - 1)
+                            setCurrentSedeIndexByClient(prev => ({ ...prev, [clientId]: next }))
+                            setSelectedSedeForClient(prev => ({ ...prev, [clientId]: sedes[next]?.id ?? null }))
+                          }}
+                          disabled={(clientSedes[clientePlan.cliente_id]?.length || 0) === 0}
+                        >
+                          <ChevronLeft className="h-4 w-4" />
+                        </Button>
+                        <div className="text-sm text-purple-800 min-w-[160px] text-center">
+                          {(() => {
+                            const sedes = clientSedes[clientePlan.cliente_id] || []
+                            const idx = currentSedeIndexByClient[clientePlan.cliente_id] || 0
+                            return sedes[idx]?.nombre || 'Todas las sedes'
+                          })()}
+                                                  </div>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            const clientId = clientePlan.cliente_id
+                            const sedes = clientSedes[clientId] || []
+                            const idx = currentSedeIndexByClient[clientId] || 0
+                            const next = Math.min(sedes.length - 1, idx + 1)
+                            setCurrentSedeIndexByClient(prev => ({ ...prev, [clientId]: next }))
+                            setSelectedSedeForClient(prev => ({ ...prev, [clientId]: sedes[next]?.id ?? null }))
+                          }}
+                          disabled={(clientSedes[clientePlan.cliente_id]?.length || 0) <= 1}
+                        >
+                          <ChevronRight className="h-4 w-4" />
+                        </Button>
+                                                       </div>
+                                                   </div>
+                  </CardHeader>
+                  <CardContent className="space-y-4 pt-0">
+                    {fechas.map((fecha) => (
+                      <div key={fecha} className="space-y-3">
+                        <div className="bg-purple-50 border border-purple-200 rounded-md px-3 py-1 text-sm font-medium text-purple-800">
+                          {formatDate(fecha)}
+                                              </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                          {menusPorFecha[fecha]
+                            .map((menu, mIdx) => {
+                            const clientId = clientePlan.cliente_id
+                            const sedes = clientSedes[clientId] || []
+                            const sedeIdx = currentSedeIndexByClient[clientId] || 0
+                            const sedeId = sedes[sedeIdx]?.id
+                            const quantityKey = sedeId ? `${fecha}_${menu.tipo_menu}_sede_${sedeId}` : `${fecha}_${menu.tipo_menu}`
+                            const quantities = orderQuantities[quantityKey] || { cantidad: 0, entrada: 0, sopa: 0 }
+                            return (
+                              <Card key={mIdx} className="border-gray-200">
+                                <CardContent className="p-4 space-y-3">
+                                  {sedes[sedeIdx]?.nombre && (
+                                    <div className="text-xs text-purple-700">Sede: <span className="font-medium">{sedes[sedeIdx].nombre}</span></div>
+                                  )}
+                                        <div className="flex items-center justify-between">
+                                    <Badge className="text-xs" variant="outline">{menu.tipo_menu_nombre}</Badge>
+                                    <div className="text-right">
+                                      <div className="text-sm font-semibold text-purple-900">{formatCurrency(menu.costo_total)}</div>
+                                      <div className="text-xs text-gray-500">{menu.kilocalorias_total} kcal</div>
+                                        </div>
+                                          </div>
+                                  <div className="space-y-1 text-sm">
+                                    {menu.componentes.slice(0,2).map((comp, idx) => (
+                                      <div key={idx} className="text-gray-700 truncate">
+                                        {getComponentName(comp.componente_id)}: {comp.receta_nombre}
+                                          </div>
+                                    ))}
+                                      </div>
+                                  <div className="space-y-2">
+                                    <Label className="text-xs">Cantidad</Label>
+                                    <div className="flex items-center gap-2">
+                                      <Button size="sm" variant="outline" onClick={() => handleQuantityChange(quantityKey, 'cantidad', Math.max(0, quantities.cantidad - 1))} className="h-6 w-6 p-0">
+                                        <Minus className="h-3 w-3" />
+                                      </Button>
+                                      <Input type="number" value={quantities.cantidad} onChange={(e) => handleQuantityChange(quantityKey, 'cantidad', parseInt(e.target.value) || 0)} className="h-8 text-xs text-center max-w-[72px]" min="0" />
+                                      <Button size="sm" variant="outline" onClick={() => handleQuantityChange(quantityKey, 'cantidad', quantities.cantidad + 1)} className="h-6 w-6 p-0">
+                                        <Plus className="h-3 w-3" />
+                                      </Button>
+                                    </div>
+                                  </div>
+                                </CardContent>
+                              </Card>
+                            )
+                          })}
                         </div>
                       </div>
                     ))}
-                  </div>
-
-                  {/* Menu Types Grid */}
-                  <div className="grid" style={{ gridTemplateColumns: `repeat(${getCurrentWeekDates().length}, minmax(200px, 1fr))` }}>
-                    {getCurrentWeekDates().map((date, dayIndex) => (
-                      <div key={dayIndex} className="space-y-3 p-3">
-                        {getMenuTypes().map((menuType, typeIndex) => {
-                          const menu = getMenuForDayAndType(date, menuType)
-                          const quantityKey = menu ? `${date}_${menu.tipo_menu}` : ''
-                          const quantities = menu ? (orderQuantities[quantityKey] || { cantidad: 0, entrada: 0, sopa: 0 }) : { cantidad: 0, entrada: 0, sopa: 0 }
-                          
-                          return (
-                            <Card 
-                              key={typeIndex} 
-                              className={`border-2 ${menu ? 'border-green-200 bg-green-50' : 'border-gray-200 bg-gray-50'}`}
-                            >
-                              <CardHeader className="pb-2">
-                                <CardTitle className="text-sm font-medium flex items-center justify-between">
-                                  <span className="text-xs">{menuType}</span>
-                                  {menu && (
-                                    <Badge className="text-xs" variant="default">
-                                      ✓ Disponible
-                                    </Badge>
-                                  )}
-                                </CardTitle>
-                              </CardHeader>
-                              <CardContent className="pt-0">
-                                {menu ? (
-                                  <div className="space-y-3">
-                                    {/* Menu Info */}
-                                    <div className="text-xs">
-                                      <p className="font-medium text-green-700">
-                                        {formatCurrency(menu.costo_total)}
-                                      </p>
-                                      <p className="text-gray-600">
-                                        {menu.kilocalorias_total} kcal
-                                      </p>
-                                    </div>
-                                    
-                                    {/* Main Dish */}
-                                    <div className="space-y-1">
-                                      {menu.componentes
-                                        .filter((comp) => comp.componente_id === 8) // FONDO
-                                        .map((comp, idx) => (
-                                          <div key={idx} className="text-xs">
-                                            <p className="font-medium text-gray-800">
-                                              {getComponentName(comp.componente_id)}: {comp.receta_nombre}
-                                            </p>
-                                          </div>
-                                        ))}
-                                      {menu.componentes
-                                        .filter((comp) => comp.componente_id === 10 || comp.componente_id === 9) // ENTRADA or SOPA
-                                        .slice(0, 1)
-                                        .map((comp, idx) => (
-                                          <div key={idx} className="text-xs">
-                                            <p className="text-gray-600">
-                                              {getComponentName(comp.componente_id)}: {comp.receta_nombre}
-                                            </p>
-                                          </div>
-                                        ))}
-                                    </div>
-
-                                    {/* Quantity Input */}
-                                    <div className="space-y-2">
-                                      <Label className="text-xs">Cantidad:</Label>
-                                      <div className="flex items-center gap-2">
-                                        <Button
-                                          size="sm"
-                                          variant="outline"
-                                          onClick={() => handleQuantityChange(quantityKey, 'cantidad', Math.max(0, quantities.cantidad - 1))}
-                                          disabled={quantities.cantidad <= 0}
-                                          className="h-6 w-6 p-0"
-                                        >
-                                          <Minus className="h-3 w-3" />
-                                        </Button>
-                                        <Input
-                                          type="number"
-                                          value={quantities.cantidad}
-                                          onChange={(e) => handleQuantityChange(quantityKey, 'cantidad', parseInt(e.target.value) || 0)}
-                                          className="h-8 text-xs text-center"
-                                          min="0"
-                                        />
-                                        <Button
-                                          size="sm"
-                                          variant="outline"
-                                          onClick={() => handleQuantityChange(quantityKey, 'cantidad', quantities.cantidad + 1)}
-                                          className="h-6 w-6 p-0"
-                                        >
-                                          <Plus className="h-3 w-3" />
-                                        </Button>
-                                      </div>
-                                      {quantities.cantidad > 0 && (
-                                        <p className="text-xs text-green-600 font-medium">
-                                          Subtotal: {formatCurrency(menu.costo_total * quantities.cantidad)}
-                                        </p>
-                                      )}
-                                    </div>
-                                  </div>
-                                ) : (
-                                  <div className="text-center py-4">
-                                    <Badge variant="secondary" className="text-xs">
-                                      Sin menú
-                                    </Badge>
-                                    <p className="text-xs text-gray-500 mt-1">
-                                      No disponible
-                                    </p>
-                                  </div>
-                                )}
-                              </CardContent>
-                            </Card>
-                          )
-                        })}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </div>
+                </CardContent>
+              </Card>
+            )
+          })}
           </div>
-            const menusPorFecha = clientePlan.menus.reduce(
         </div>
       )}
 

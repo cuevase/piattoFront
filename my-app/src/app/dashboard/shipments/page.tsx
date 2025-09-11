@@ -11,7 +11,7 @@ import { StatusBadge } from '@/components/ui/status-badge'
 import { Calendar, Users, Package, DollarSign, Search, Filter, Eye, Edit, ChevronLeft, ChevronRight, Truck, TrendingUp, FileText, Loader2, AlertCircle, RefreshCw, Trash2 } from 'lucide-react'
 import { ShipmentSummary, ShipmentFilters } from '@/types/shipment'
 import { supabaseBrowser } from '@/app/lib/supabase-browser'
-import { getCompanyInfo, apiGet, apiDelete } from '@/lib/api'
+import { getCompanyInfo, apiGet, apiDelete, fillStockData } from '@/lib/api'
 
 export default function ShipmentDashboard() {
   const [shipments, setShipments] = useState<ShipmentSummary[]>([])
@@ -27,6 +27,7 @@ export default function ShipmentDashboard() {
   const router = useRouter()
   const supabase = supabaseBrowser()
   const itemsPerPage = 10
+  const [fillingStockFor, setFillingStockFor] = useState<string | null>(null)
 
   // Fetch user's empresa_id on mount
   useEffect(() => {
@@ -133,6 +134,32 @@ export default function ShipmentDashboard() {
     const start = new Date(startDate)
     const end = new Date(endDate)
     return `${start.toLocaleDateString('es-PE', { month: 'short', day: 'numeric' })} - ${end.toLocaleDateString('es-PE', { month: 'short', day: 'numeric' })}`
+  }
+
+  const handleFillStock = async (shipmentId: string) => {
+    const today = new Date()
+    const fecha = today.toISOString().split('T')[0]
+    try {
+      setFillingStockFor(shipmentId)
+      const result = await fillStockData({
+        shipment_id: shipmentId,
+        fecha,
+        inv_inicial: false,
+        ingreso: true,
+        produccion_proyectada: true,
+        produccion_real: true,
+        venta_real_explosion: true,
+        sobrante_producido: true,
+        venta_carta: true,
+        inv_final: true,
+      })
+      alert(result?.message || 'Inventario actualizado desde la consolidación')
+    } catch (e) {
+      alert('Error al llenar inventario')
+      console.error(e)
+    } finally {
+      setFillingStockFor(null)
+    }
   }
 
   const handleStatusFilter = (status: string) => {
@@ -486,6 +513,25 @@ export default function ShipmentDashboard() {
                               >
                                 <Eye className="h-4 w-4 mr-1" />
                                 Ver
+                              </Button>
+                              <Button
+                                size="sm"
+                                onClick={() => handleFillStock(shipment.id)}
+                                variant="outline"
+                                className="border-emerald-300 text-emerald-700 hover:bg-emerald-50"
+                                disabled={fillingStockFor === shipment.id}
+                              >
+                                {fillingStockFor === shipment.id ? (
+                                  <>
+                                    <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+                                    Pasando...
+                                  </>
+                                ) : (
+                                  <>
+                                    <Package className="h-4 w-4 mr-1" />
+                                    Pasar a Inventario
+                                  </>
+                                )}
                               </Button>
                               <Button
                                 size="sm"
