@@ -865,7 +865,7 @@ export default function CompanyConfigPage() {
                                 <div>
                                   <span className="text-gray-600">Calorías:</span>
                                   <div className="font-medium text-purple-900">
-                                    {ingrediente.kilocalorias_total || 0} kcal
+                                    {Number(ingrediente.kilocalorias_total || 0).toFixed(1)} kcal
                                   </div>
                                 </div>
                               </div>
