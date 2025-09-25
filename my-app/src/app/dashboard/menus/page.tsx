@@ -52,6 +52,12 @@ interface Cliente {
 
 export default function MenuGenerator() {
   const [fechaInicio, setFechaInicio] = useState("")
+  const [fechaFin, setFechaFin] = useState("")
+  const [selectedDates, setSelectedDates] = useState<string[]>([])
+  const [showCalendar, setShowCalendar] = useState(false)
+  const [isSelectingRange, setIsSelectingRange] = useState(false)
+  const [isRangeComplete, setIsRangeComplete] = useState(false)
+  const [calendarDays, setCalendarDays] = useState<React.ReactElement[]>([])
   const [dias, setDias] = useState<number>(7)
   const [clientesSeleccionados, setClientesSeleccionados] = useState<number[]>([])
   const [clientes, setClientes] = useState<Cliente[]>([])
@@ -96,6 +102,213 @@ export default function MenuGenerator() {
   
   const router = useRouter()
   const supabase = supabaseBrowser()
+
+  // Helper functions for Google Flights style date selection
+  const generateDateRange = (startDate: string, endDate: string) => {
+    const start = new Date(startDate)
+    const end = new Date(endDate)
+    const dates = []
+    
+    const currentDate = new Date(start)
+    while (currentDate <= end) {
+      dates.push(currentDate.toISOString().split('T')[0])
+      currentDate.setDate(currentDate.getDate() + 1)
+    }
+    
+    return dates
+  }
+
+  const handleDateSelection = (selectedDate: string) => {
+    // Prevent rapid clicking issues
+    if (selectedDate === fechaInicio && !fechaFin) {
+      return
+    }
+
+    if (!fechaInicio) {
+      // First selection - set as start date
+      setFechaInicio(selectedDate)
+      setFechaFin("")
+      setSelectedDates([selectedDate])
+      setIsSelectingRange(true)
+      setIsRangeComplete(false)
+    } else if (!fechaFin && !isRangeComplete) {
+      // Second selection - set as end date
+      const startDate = new Date(fechaInicio)
+      const endDate = new Date(selectedDate)
+      
+      // Ensure start is before end
+      let finalStart: string
+      let finalEnd: string
+      
+      if (startDate > endDate) {
+        finalStart = selectedDate
+        finalEnd = fechaInicio
+        setFechaInicio(selectedDate)
+        setFechaFin(fechaInicio)
+      } else {
+        finalStart = fechaInicio
+        finalEnd = selectedDate
+        setFechaFin(selectedDate)
+      }
+      
+      // Generate range
+      const newDates = generateDateRange(finalStart, finalEnd)
+      setSelectedDates(newDates)
+      setIsSelectingRange(false)
+      setIsRangeComplete(true)
+    } else if (isRangeComplete) {
+      // Range is complete - handle deselection/addition
+      if (selectedDates.includes(selectedDate)) {
+        // Deselect the date
+        const newDates = selectedDates.filter(d => d !== selectedDate)
+        setSelectedDates(newDates)
+        
+        if (newDates.length === 0) {
+          // If no dates left, reset everything
+          setFechaInicio("")
+          setFechaFin("")
+          setIsRangeComplete(false)
+          setIsSelectingRange(false)
+        } else {
+          // Update start and end dates
+          const sortedDates = newDates.sort()
+          setFechaInicio(sortedDates[0])
+          setFechaFin(sortedDates[sortedDates.length - 1])
+        }
+      } else {
+        // Add new date to selection
+        const newDates = [...selectedDates, selectedDate].sort()
+        setSelectedDates(newDates)
+        setFechaInicio(newDates[0])
+        setFechaFin(newDates[newDates.length - 1])
+      }
+    } else {
+      // Reset and start new selection
+      setFechaInicio(selectedDate)
+      setFechaFin("")
+      setSelectedDates([selectedDate])
+      setIsSelectingRange(true)
+      setIsRangeComplete(false)
+    }
+  }
+
+  const handleInputClick = () => {
+    setShowCalendar(true)
+  }
+
+  const handleCalendarClose = () => {
+    if (!isSelectingRange && !isRangeComplete) {
+      setShowCalendar(false)
+    }
+  }
+
+
+  const clearDateSelection = () => {
+    setFechaInicio("")
+    setFechaFin("")
+    setSelectedDates([])
+    setIsSelectingRange(false)
+    setIsRangeComplete(false)
+    setShowCalendar(false)
+  }
+
+  const finalizeDateSelection = () => {
+    setShowCalendar(false)
+    setIsSelectingRange(false)
+  }
+
+  const generateCalendarDays = () => {
+    const today = new Date()
+    const year = today.getFullYear()
+    const month = today.getMonth()
+    const firstDay = new Date(year, month, 1)
+    const lastDay = new Date(year, month + 1, 0)
+    const startDate = firstDay.getDate()
+    const endDate = lastDay.getDate()
+    const startDay = firstDay.getDay()
+    
+    const days: React.ReactElement[] = []
+    
+    // Empty cells for days before month starts
+    for (let i = 0; i < startDay; i++) {
+      days.push(<div key={`empty-${i}`} className="p-2"></div>)
+    }
+    
+    // Calendar days - don't include preview in base generation
+    for (let day = startDate; day <= endDate; day++) {
+      const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+      const isSelected = selectedDates.includes(dateStr)
+      const isStartDate = fechaInicio === dateStr
+      const isEndDate = fechaFin === dateStr
+      const isToday = dateStr === today.toISOString().split('T')[0]
+      
+      days.push(
+        <button
+          key={`day-${day}`}
+          type="button"
+          onClick={() => handleDateSelection(dateStr)}
+          className={`
+            p-2 rounded text-center transition-all duration-200 relative
+            ${isSelected 
+              ? 'bg-purple-600 text-white font-bold' 
+              : isStartDate || isEndDate
+              ? 'bg-purple-300 text-purple-800 font-bold'
+              : isToday
+              ? 'bg-blue-100 text-blue-800 font-medium'
+              : 'text-gray-700 hover:bg-gray-100'
+            }
+            ${isSelectingRange && !isRangeComplete ? 'hover:bg-purple-50 hover:text-purple-600' : ''}
+          `}
+          data-date={dateStr}
+        >
+          {day}
+        </button>
+      )
+    }
+    
+    return days
+  }
+
+  const getDisplayValue = () => {
+    if (fechaInicio && fechaFin) {
+      const start = new Date(fechaInicio).toLocaleDateString('es-ES', { 
+        day: 'numeric', 
+        month: 'short' 
+      })
+      const end = new Date(fechaFin).toLocaleDateString('es-ES', { 
+        day: 'numeric', 
+        month: 'short' 
+      })
+      return `${start} - ${end}`
+    } else if (fechaInicio) {
+      return new Date(fechaInicio).toLocaleDateString('es-ES', { 
+        day: 'numeric', 
+        month: 'short',
+        year: 'numeric'
+      })
+    }
+    return ""
+  }
+
+  const getExcludedDates = () => {
+    if (!fechaInicio || !fechaFin) return []
+    
+    const fullRange = generateDateRange(fechaInicio, fechaFin)
+    return fullRange.filter(date => !selectedDates.includes(date))
+  }
+
+  const getExcludedDatesDisplay = () => {
+    const excluded = getExcludedDates()
+    if (excluded.length === 0) return null
+    
+    return excluded.map(date => {
+      const dateObj = new Date(date)
+      return dateObj.toLocaleDateString('es-ES', { 
+        day: 'numeric', 
+        month: 'short' 
+      })
+    }).join(', ')
+  }
 
   useEffect(() => {
     const initializeData = async () => {
@@ -176,6 +389,36 @@ export default function MenuGenerator() {
     
     checkTaskPlanData()
   }, [])
+
+  // Generate calendar days when dependencies change (excluding hover)
+  useEffect(() => {
+    if (showCalendar) {
+      const timeoutId = setTimeout(() => {
+        setCalendarDays(generateCalendarDays())
+      }, 200) // Increased debounce for stability
+      
+      return () => clearTimeout(timeoutId)
+    }
+  }, [showCalendar, selectedDates, fechaInicio, fechaFin, isSelectingRange, isRangeComplete])
+
+
+
+  // Close calendar when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Element
+      if (showCalendar && !target.closest('.calendar-popup')) {
+        if (!isSelectingRange && !isRangeComplete) {
+          setShowCalendar(false)
+        }
+      }
+    }
+
+    if (showCalendar) {
+      document.addEventListener('mousedown', handleClickOutside)
+      return () => document.removeEventListener('mousedown', handleClickOutside)
+    }
+  }, [showCalendar, isSelectingRange, isRangeComplete])
 
   // Cleanup job when component unmounts
   useEffect(() => {
@@ -499,8 +742,8 @@ export default function MenuGenerator() {
   }
 
   const generatePlan = async () => {
-    if (!fechaInicio || clientesSeleccionados.length === 0) {
-      setError("Por favor selecciona una fecha de inicio y al menos un cliente")
+    if (selectedDates.length === 0 || clientesSeleccionados.length === 0) {
+      setError("Por favor selecciona fechas y al menos un cliente")
       return
     }
 
@@ -515,18 +758,17 @@ export default function MenuGenerator() {
     setIngredientsSummary(null) // Clear previous ingredients
 
     try {
-      // Calculate fecha_fin (6 days after fecha_inicio)
-      const startDate = new Date(fechaInicio)
-      const endDate = new Date(startDate)
-      endDate.setDate(startDate.getDate() + 6)
-      const fechaFin = endDate.toISOString().split('T')[0]
+      // Use selected dates
+      const startDate = selectedDates[0]
+      const endDate = selectedDates[selectedDates.length - 1]
 
       // Step 1: Start the job
       setJobProgress("Starting weekly plan generation...")
       
       const requestBody = {
-        fecha_inicio: fechaInicio,
-        fecha_fin: fechaFin,
+        fecha_inicio: startDate,
+        fecha_fin: endDate,
+        selected_dates: selectedDates,
         clientes: clientesSeleccionados
       }
       
@@ -583,8 +825,8 @@ export default function MenuGenerator() {
 
   // New simple generator using POST /generate-simple-menus
   const generateSimplePlan = async () => {
-    if (!fechaInicio || clientesSeleccionados.length === 0) {
-      setError("Por favor selecciona una fecha de inicio y al menos un cliente")
+    if (selectedDates.length === 0 || clientesSeleccionados.length === 0) {
+      setError("Por favor selecciona fechas y al menos un cliente")
       return
     }
 
@@ -595,8 +837,10 @@ export default function MenuGenerator() {
     try {
       const body = {
         clientes: clientesSeleccionados,
-        fecha_inicio: fechaInicio,
-        dias: dias,
+        fecha_inicio: selectedDates[0],
+        fecha_fin: selectedDates[selectedDates.length - 1],
+        selected_dates: selectedDates,
+        dias: selectedDates.length,
       }
 
       const resp = await apiPost('/generate-simple-menus', body)
@@ -809,20 +1053,148 @@ export default function MenuGenerator() {
             </div>
           </div>
 
-          {/* Date Input */}
-          <div className="space-y-2">
-            <Label htmlFor="fecha" className="text-purple-700 font-medium">
-              Fecha de Inicio
+          {/* Google Flights Style Date Selection */}
+          <div className="space-y-3">
+            <Label className="text-purple-700 font-medium flex items-center">
+              <Calendar className="h-4 w-4 mr-2" />
+              Fechas de Operación
             </Label>
-            <div className="relative">
-              <Calendar className="absolute left-3 top-1/2 transform -translate-y-1/2 text-purple-400 h-4 w-4" />
-              <Input
-                id="fecha"
-                type="date"
-                value={fechaInicio}
-                onChange={(e) => setFechaInicio(e.target.value)}
-                className="pl-10 border-purple-200 focus:border-purple-500 focus:ring-purple-500"
-              />
+            
+            <div className="space-y-2">
+              <Label htmlFor="fechaRange" className="text-purple-700 font-medium text-sm">
+                Seleccionar rango de fechas
+              </Label>
+              <div className="relative">
+                <Calendar className="absolute left-3 top-1/2 transform -translate-y-1/2 text-purple-400 h-4 w-4" />
+                <Input
+                  id="fechaRange"
+                  type="text"
+                  value={getDisplayValue()}
+                  onClick={handleInputClick}
+                  readOnly
+                  className="pl-10 border-purple-200 focus:border-purple-500 focus:ring-purple-500 cursor-pointer"
+                  placeholder="Haz clic para seleccionar fechas"
+                />
+                
+                {/* Custom Calendar Popup */}
+                {showCalendar && (
+                  <div className="calendar-popup absolute top-full left-0 right-0 z-50 mt-1 bg-white border border-purple-200 rounded-lg shadow-lg p-4">
+                    <style jsx>{`
+                      .preview-date {
+                        background-color: rgb(147 51 234 / 0.1) !important;
+                        color: rgb(147 51 234 / 0.7) !important;
+                      }
+                      .preview-date::after {
+                        content: '';
+                        position: absolute;
+                        inset: 0;
+                        background-color: rgb(147 51 234 / 0.2);
+                        border-radius: 0.375rem;
+                        opacity: 0.3;
+                      }
+                    `}</style>
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="text-sm font-medium text-purple-800">
+                        {isSelectingRange 
+                          ? "Selecciona la fecha de fin" 
+                          : isRangeComplete 
+                          ? "Haz clic en fechas para deseleccionar o agregar"
+                          : "Selecciona fechas"
+                        }
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleCalendarClose}
+                        className="text-gray-400 hover:text-gray-600"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                    
+                    
+                    {/* Calendar Grid */}
+                    <div className="grid grid-cols-7 gap-1 text-xs">
+                      {/* Day headers */}
+                      {['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'].map(day => (
+                        <div key={day} className="p-2 text-center font-medium text-gray-500">
+                          {day}
+                        </div>
+                      ))}
+                      
+                      {/* Calendar days */}
+                      {calendarDays}
+                    </div>
+                    
+                    {/* Calendar Actions */}
+                    <div className="flex justify-between mt-3 pt-3 border-t border-gray-200">
+                      <button
+                        type="button"
+                        onClick={clearDateSelection}
+                        className="text-red-500 hover:text-red-700 text-sm"
+                      >
+                        Limpiar
+                      </button>
+                      <div className="flex gap-2">
+                        {isRangeComplete && (
+                          <button
+                            type="button"
+                            onClick={finalizeDateSelection}
+                            className="bg-purple-600 text-white px-4 py-1 rounded text-sm font-medium hover:bg-purple-700"
+                          >
+                            OK
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={handleCalendarClose}
+                          className="text-purple-600 hover:text-purple-700 text-sm font-medium"
+                        >
+                          {isSelectingRange ? "Cancelar" : "Cerrar"}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+              
+              {/* Display selected range */}
+              {fechaInicio && (
+                <div className="text-sm text-purple-600 bg-purple-50 border border-purple-200 rounded-lg p-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <span className="font-medium">Rango seleccionado:</span>
+                      <span className="ml-2">{getDisplayValue()}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={clearDateSelection}
+                      className="text-red-500 hover:text-red-700 text-xs"
+                    >
+                      ✕ Limpiar
+                    </button>
+                  </div>
+                  
+                  <div className="mt-2 space-y-1">
+                    {selectedDates.length > 0 && (
+                      <div className="text-xs text-purple-500">
+                        <span className="font-medium">✅ Días incluidos:</span> {selectedDates.length} días
+                      </div>
+                    )}
+                    
+                    {getExcludedDatesDisplay() && (
+                      <div className="text-xs text-red-500">
+                        <span className="font-medium">❌ Días excluidos:</span> {getExcludedDatesDisplay()}
+                      </div>
+                    )}
+                    
+                    {fechaInicio && fechaFin && (
+                      <div className="text-xs text-gray-500">
+                        <span className="font-medium">📅 Rango total:</span> {getExcludedDates().length + selectedDates.length} días
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
@@ -896,7 +1268,7 @@ export default function MenuGenerator() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <Button
             onClick={generatePlan}
-            disabled={loading || !fechaInicio || clientesSeleccionados.length === 0}
+            disabled={loading || selectedDates.length === 0 || clientesSeleccionados.length === 0}
             className="w-full bg-purple-600 hover:bg-purple-700 text-white"
           >
             {loading ? (
@@ -913,7 +1285,7 @@ export default function MenuGenerator() {
           </Button>
             <Button
               onClick={generateSimplePlan}
-              disabled={loading || !fechaInicio || clientesSeleccionados.length === 0}
+              disabled={loading || selectedDates.length === 0 || clientesSeleccionados.length === 0}
               variant="outline"
               className="w-full border-blue-300 text-blue-800 hover:bg-blue-50"
             >
