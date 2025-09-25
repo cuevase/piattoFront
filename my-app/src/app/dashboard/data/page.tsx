@@ -934,7 +934,7 @@ export default function DataDashboard() {
                                                         {formatCurrency(menu.costo_total)}
                                                       </p>
                                                       <p className="text-gray-600">
-                                                        {menu.kilocalorias_total} kcal
+                                                        {Number(menu.kilocalorias_total).toFixed(1)} kcal
                                                       </p>
                                                     </div>
                                                     
@@ -1023,7 +1023,7 @@ export default function DataDashboard() {
                                       </div>
                                       <div>
                                         <p className="text-sm text-gray-600">Kilocalorías</p>
-                                        <p className="font-medium">{menu.kilocalorias_total || 0} kcal</p>
+                                        <p className="font-medium">{Number(menu.kilocalorias_total || 0).toFixed(1)} kcal</p>
                                       </div>
                                     </div>
                                     
