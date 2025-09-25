@@ -1233,7 +1233,7 @@ export default function MenuGenerator() {
                                     <Badge className="text-xs" variant="outline">{menu.tipo_menu_nombre}</Badge>
                                     <div className="text-right">
                                       <div className="text-sm font-semibold text-purple-900">{formatCurrency(menu.costo_total)}</div>
-                                      <div className="text-xs text-gray-500">{menu.kilocalorias_total} kcal</div>
+                                      <div className="text-xs text-gray-500">{Number(menu.kilocalorias_total).toFixed(1)} kcal</div>
                                         </div>
                                           </div>
                                   <div className="space-y-1 text-sm">
