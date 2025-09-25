@@ -580,7 +580,7 @@ export default function ShipmentDetailPage() {
                               </div>
                               <div className="text-sm text-gray-600">
                                 <p>{formatCurrency(menu.costo_total)}</p>
-                                <p>{menu.kilocalorias_total} kcal</p>
+                                <p>{Number(menu.kilocalorias_total).toFixed(1)} kcal</p>
                               </div>
                               <div className="text-xs text-gray-500">
                                 <p>{menu.components.length} componentes</p>
