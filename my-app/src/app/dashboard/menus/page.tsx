@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
-import { Calendar, Users, Sparkles, DollarSign, Zap, Loader2, CalendarDays, X, ChevronDown, Package, ChevronLeft, ChevronRight, Plus, Minus } from "lucide-react"
+import { Calendar, Users, Sparkles, DollarSign, Zap, Loader2, CalendarDays, X, ChevronDown, Package, ChevronLeft, ChevronRight, Plus, Minus, Crown, ChefHat } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -12,7 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { supabaseBrowser } from "@/app/lib/supabase-browser"
 import { CreateShipmentModal } from "@/components/CreateShipmentModal"
-import { apiGet, apiPost, apiPut, apiDelete, getCompanyInfo, getCompanyClients, getClientSedes } from "@/lib/api"
+import { apiGet, apiPost, apiPut, apiDelete, getCompanyInfo, getCompanyClients, getClientSedes, getComponentTypes } from "@/lib/api"
 
 interface Componente {
   componente_id: number
@@ -77,7 +77,26 @@ export default function MenuGenerator() {
   const [selectedMenu, setSelectedMenu] = useState<{ menu: Menu; cliente: Cliente | undefined; fecha: string } | null>(null)
   const [showExtras, setShowExtras] = useState(false)
   const [expandedMenuExtras, setExpandedMenuExtras] = useState<Set<string>>(new Set())
-  const [orderQuantities, setOrderQuantities] = useState<{ [key: string]: { cantidad: number; entrada: number; sopa: number } }>({})
+  
+  // Menu display state for new visualization
+  const [expandedMenus, setExpandedMenus] = useState<Set<string>>(new Set())
+  const [menuQuantities, setMenuQuantities] = useState<Record<string, {
+    entrada: number
+    sopa: number
+    fondo: number
+    postre: number
+    bebida: number
+    acompañamiento: number
+  }>>({})
+  const [showMenuDetails, setShowMenuDetails] = useState(false)
+  const [selectedMenuDetails, setSelectedMenuDetails] = useState<{
+    menu: Menu
+    cliente: string
+    fecha: string
+    sede?: string
+  } | null>(null)
+  const [orderQuantities, setOrderQuantities] = useState<{ [key: string]: { cantidad: number; sopa: number; fondo: number; postre: number; bebida: number; acompañamiento: number } }>({})
+  const [componentTypes, setComponentTypes] = useState<any[]>([])
   
   // Job tracking state
   const [currentJobId, setCurrentJobId] = useState<string | null>(null)
@@ -362,6 +381,7 @@ export default function MenuGenerator() {
 
       if (user.email) {
         await fetchCompanyAndClients(user.email)
+        await fetchComponentTypes()
       }
       
       // Component names are now included in the API response
@@ -553,19 +573,93 @@ export default function MenuGenerator() {
   }
 
   const getComponentName = (componentId: number) => {
-    // Find the component in the plan and return its name
-    if (!planGenerado) return `Componente ${componentId}`
-    
-    for (const clientePlan of planGenerado.plan) {
-      for (const menu of clientePlan.menus) {
-        for (const componente of menu.componentes) {
-          if (componente.componente_id === componentId) {
-            return componente.componente_nombre
-          }
-        }
-      }
+    const componentType = componentTypes.find(type => type.id === componentId)
+    return componentType ? componentType.nombre : `Componente ${componentId}`
+  }
+
+  const fetchComponentTypes = async () => {
+    try {
+      const componentTypesData = await getComponentTypes()
+      setComponentTypes(componentTypesData || [])
+    } catch (error) {
+      console.error('Error fetching component types:', error)
+      setComponentTypes([])
     }
-    return `Componente ${componentId}`
+  }
+
+  // Component classification functions
+  const isEntradaComponent = (component: Componente) => {
+    const componentName = getComponentName(component.componente_id).toUpperCase()
+    console.log('Checking entrada for component:', componentName)
+    return componentName === 'SOPA' || componentName === 'ENTRADA'
+  }
+
+  const isSopaComponent = (component: Componente) => {
+    const componentName = getComponentName(component.componente_id).toUpperCase()
+    console.log('Checking sopa for component:', componentName)
+    return componentName === 'SOPA'
+  }
+
+  const isFondoComponent = (component: Componente) => {
+    const componentName = getComponentName(component.componente_id).toUpperCase()
+    console.log('Checking fondo for component:', componentName)
+    return componentName === 'FONDO'
+  }
+
+  const isPostreComponent = (component: Componente) => {
+    const componentName = getComponentName(component.componente_id).toUpperCase()
+    console.log('Checking postre for component:', componentName)
+    return componentName === 'POSTRE'
+  }
+
+  const isBebidaComponent = (component: Componente) => {
+    const componentName = getComponentName(component.componente_id).toUpperCase()
+    console.log('Checking bebida for component:', componentName)
+    return componentName === 'REFRESCO'
+  }
+
+  const isAcompañamientoComponent = (component: Componente) => {
+    const componentName = getComponentName(component.componente_id).toUpperCase()
+    console.log('Checking acompañamiento for component:', componentName)
+    return componentName === 'AJI'
+  }
+
+  const classifyMenuComponents = (components: Componente[]) => {
+    console.log('Classifying components:', components)
+    const entrada = components.filter(c => isEntradaComponent(c))
+    const sopa = components.filter(c => isSopaComponent(c))
+    const fondo = components.filter(c => isFondoComponent(c))
+    const postre = components.filter(c => isPostreComponent(c))
+    const bebida = components.filter(c => isBebidaComponent(c))
+    const acompañamiento = components.filter(c => isAcompañamientoComponent(c))
+    
+    console.log('Classified:', { entrada, sopa, fondo, postre, bebida, acompañamiento })
+    return { entrada, sopa, fondo, postre, bebida, acompañamiento }
+  }
+
+  // Menu display functions
+  const openMenuDetails = (menu: Menu, cliente: string, fecha: string, sede?: string) => {
+    setSelectedMenuDetails({
+      menu,
+      cliente,
+      fecha,
+      sede
+    })
+    setShowMenuDetails(true)
+  }
+
+  const updateMenuQuantity = (menuKey: string, category: 'entrada' | 'sopa' | 'fondo' | 'postre' | 'bebida' | 'acompañamiento', value: number) => {
+    setMenuQuantities(prev => ({
+      ...prev,
+      [menuKey]: {
+        ...prev[menuKey],
+        [category]: value
+      }
+    }))
+  }
+
+  const getMenuQuantity = (menuKey: string, category: 'entrada' | 'sopa' | 'fondo' | 'postre' | 'bebida' | 'acompañamiento') => {
+    return menuQuantities[menuKey]?.[category] || 0
   }
 
   const getUniqueMenusByDate = () => {
@@ -596,16 +690,16 @@ export default function MenuGenerator() {
 
   const initializeQuantities = () => {
     const uniqueMenus = getUniqueMenusByDate()
-    const initialQuantities: { [key: string]: { cantidad: number; entrada: number; sopa: number } } = {}
+    const initialQuantities: { [key: string]: { cantidad: number; sopa: number; fondo: number; postre: number; bebida: number; acompañamiento: number } } = {}
     
     Object.keys(uniqueMenus).forEach(key => {
-      initialQuantities[key] = { cantidad: 0, entrada: 0, sopa: 0 }
+      initialQuantities[key] = { cantidad: 0, sopa: 0, fondo: 0, postre: 0, bebida: 0, acompañamiento: 0 }
     })
     
     setOrderQuantities(initialQuantities)
   }
 
-  const handleQuantityChange = (key: string, field: 'cantidad' | 'entrada' | 'sopa', value: number) => {
+  const handleQuantityChange = (key: string, field: 'cantidad' | 'sopa' | 'fondo' | 'postre' | 'bebida' | 'acompañamiento', value: number) => {
     setOrderQuantities(prev => ({
       ...prev,
       [key]: {
@@ -1032,7 +1126,7 @@ export default function MenuGenerator() {
     
     return planGenerado.plan[currentClientIndex].menus.reduce((total, menu) => {
       const quantityKey = `${menu.fecha}_${menu.tipo_menu}`
-      const quantities = orderQuantities[quantityKey] || { cantidad: 0, entrada: 0, sopa: 0 }
+      const quantities = orderQuantities[quantityKey] || { cantidad: 0, sopa: 0, fondo: 0, postre: 0, bebida: 0, acompañamiento: 0 }
       return total + (menu.costo_total * quantities.cantidad)
     }, 0)
   }
@@ -1042,7 +1136,7 @@ export default function MenuGenerator() {
     
     return planGenerado.plan[currentClientIndex].menus.reduce((total, menu) => {
       const quantityKey = `${menu.fecha}_${menu.tipo_menu}`
-      const quantities = orderQuantities[quantityKey] || { cantidad: 0, entrada: 0, sopa: 0 }
+      const quantities = orderQuantities[quantityKey] || { cantidad: 0, sopa: 0, fondo: 0, postre: 0, bebida: 0, acompañamiento: 0 }
       return total + quantities.cantidad
     }, 0)
   }
@@ -1652,13 +1746,18 @@ export default function MenuGenerator() {
                             const sedeIdx = currentSedeIndexByClient[clientId] || 0
                             const sedeId = sedes[sedeIdx]?.id
                             const quantityKey = sedeId ? `${fecha}_${menu.tipo_menu}_sede_${sedeId}` : `${fecha}_${menu.tipo_menu}`
-                            const quantities = orderQuantities[quantityKey] || { cantidad: 0, entrada: 0, sopa: 0 }
+                            const quantities = orderQuantities[quantityKey] || { cantidad: 0, sopa: 0, fondo: 0, postre: 0, bebida: 0, acompañamiento: 0 }
+                            const { entrada, sopa, fondo } = classifyMenuComponents(menu.componentes)
+                            const menuKey = `${clientePlan.cliente_id}-${fecha}-${mIdx}-${sedeIdx}`
+                            
                             return (
                               <Card key={mIdx} className="border-gray-200">
                                 <CardContent className="p-4 space-y-3">
                                   {sedes[sedeIdx]?.nombre && (
                                     <div className="text-xs text-purple-700">Sede: <span className="font-medium">{sedes[sedeIdx].nombre}</span></div>
                                   )}
+                                  
+                                  {/* Menu Header */}
                                         <div className="flex items-center justify-between">
                                     <Badge className="text-xs" variant="outline">{menu.tipo_menu_nombre}</Badge>
                                     <div className="text-right">
@@ -1666,23 +1765,98 @@ export default function MenuGenerator() {
                                       <div className="text-xs text-gray-500">{Number(menu.kilocalorias_total).toFixed(1)} kcal</div>
                                         </div>
                                           </div>
-                                  <div className="space-y-1 text-sm">
-                                    {menu.componentes.slice(0,2).map((comp, idx) => (
-                                      <div key={idx} className="text-gray-700 truncate">
-                                        {getComponentName(comp.componente_id)}: {comp.receta_nombre}
-                                          </div>
-                                    ))}
+
+                                  {/* Menu Content */}
+                                  <div className="space-y-3">
+                                    {/* Entrada Section (Sopa + Entrada) */}
+                                    {entrada.length > 0 && (
+                                      <div className="border-l-4 border-green-500 pl-3">
+                                        <h4 className="text-xs font-semibold text-green-700 mb-1">Entrada:</h4>
+                                        <ul className="space-y-1">
+                                          {entrada.map((comp, idx) => (
+                                            <li key={idx} className="text-xs text-gray-700 flex items-center">
+                                              <span className="w-1.5 h-1.5 bg-green-500 rounded-full mr-2"></span>
+                                              {getComponentName(comp.componente_id)}: {comp.receta_nombre}
+                                            </li>
+                                          ))}
+                                        </ul>
                                       </div>
-                                  <div className="space-y-2">
-                                    <Label className="text-xs">Cantidad</Label>
-                                    <div className="flex items-center gap-2">
-                                      <Button size="sm" variant="outline" onClick={() => handleQuantityChange(quantityKey, 'cantidad', Math.max(0, quantities.cantidad - 1))} className="h-6 w-6 p-0">
-                                        <Minus className="h-3 w-3" />
+                                    )}
+
+                                    {/* Fondo Section */}
+                                    {fondo.length > 0 && (
+                                      <div className="border-l-4 border-blue-500 pl-3">
+                                        <h4 className="text-xs font-semibold text-blue-700 mb-1">Fondo:</h4>
+                                        <ul className="space-y-1">
+                                          {fondo.map((comp, idx) => (
+                                            <li key={idx} className="text-xs text-gray-700 flex items-center">
+                                              <span className="w-1.5 h-1.5 bg-blue-500 rounded-full mr-2"></span>
+                                              {getComponentName(comp.componente_id)}: {comp.receta_nombre}
+                                            </li>
+                                          ))}
+                                        </ul>
+                                      </div>
+                                    )}
+
+                                    {/* Ver Más Button */}
+                                    <div className="flex justify-center">
+                                      <Button
+                                        onClick={() => openMenuDetails(menu, clientePlan.cliente_nombre, fecha, sedes[sedeIdx]?.nombre)}
+                                        variant="outline"
+                                        size="sm"
+                                        className="text-xs border-purple-200 text-purple-700 hover:bg-purple-50"
+                                      >
+                                        Ver Más...
                                       </Button>
-                                      <Input type="number" value={quantities.cantidad} onChange={(e) => handleQuantityChange(quantityKey, 'cantidad', parseInt(e.target.value) || 0)} className="h-8 text-xs text-center max-w-[72px]" min="0" />
-                                      <Button size="sm" variant="outline" onClick={() => handleQuantityChange(quantityKey, 'cantidad', quantities.cantidad + 1)} className="h-6 w-6 p-0">
-                                        <Plus className="h-3 w-3" />
-                                      </Button>
+                                    </div>
+
+                                    {/* Quantity Fields */}
+                                    <div className="border-t pt-3">
+                                      <h4 className="text-xs font-semibold text-gray-800 mb-2">Cantidades a Pedir:</h4>
+                                      <div className="grid grid-cols-1 gap-2">
+                                        {entrada.length > 0 && (
+                                          <div>
+                                            <Label className="text-xs font-medium text-gray-700">
+                                              Cantidad a pedir de Entrada:
+                                            </Label>
+                                            <Input
+                                              type="number"
+                                              min="0"
+                                              value={getMenuQuantity(menuKey, 'entrada')}
+                                              onChange={(e) => updateMenuQuantity(menuKey, 'entrada', parseInt(e.target.value) || 0)}
+                                              className="h-6 text-xs"
+                                            />
+                                          </div>
+                                        )}
+                                        {sopa.length > 0 && (
+                                          <div>
+                                            <Label className="text-xs font-medium text-gray-700">
+                                              Cantidad a pedir de Sopa:
+                                            </Label>
+                                            <Input
+                                              type="number"
+                                              min="0"
+                                              value={getMenuQuantity(menuKey, 'sopa')}
+                                              onChange={(e) => updateMenuQuantity(menuKey, 'sopa', parseInt(e.target.value) || 0)}
+                                              className="h-6 text-xs"
+                                            />
+                                          </div>
+                                        )}
+                                        {fondo.length > 0 && (
+                                          <div>
+                                            <Label className="text-xs font-medium text-gray-700">
+                                              Cantidad a pedir de Fondo:
+                                            </Label>
+                                            <Input
+                                              type="number"
+                                              min="0"
+                                              value={getMenuQuantity(menuKey, 'fondo')}
+                                              onChange={(e) => updateMenuQuantity(menuKey, 'fondo', parseInt(e.target.value) || 0)}
+                                              className="h-6 text-xs"
+                                            />
+                                          </div>
+                                        )}
+                                      </div>
                                     </div>
                                   </div>
                                 </CardContent>
@@ -2146,6 +2320,232 @@ export default function MenuGenerator() {
                       Delegar a sofIA
                     </>
                   )}
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Menu Details Modal */}
+      {showMenuDetails && selectedMenuDetails && (
+        <div className="fixed inset-0 bg-white/20 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-y-auto">
+            {/* Modal Header */}
+            <div className="sticky top-0 bg-white border-b border-purple-200 px-6 py-4 flex items-center justify-between rounded-t-xl">
+              <div className="flex items-center space-x-4">
+                <div className="bg-purple-100 p-2 rounded-lg">
+                  <ChefHat className="h-6 w-6 text-purple-600" />
+                </div>
+                <div>
+                  <h3 className="text-2xl font-bold text-purple-900">{selectedMenuDetails.menu.tipo_menu_nombre}</h3>
+                  <p className="text-purple-600">
+                    Cliente: {selectedMenuDetails.cliente} • Fecha: {selectedMenuDetails.fecha}
+                    {selectedMenuDetails.sede && ` • Sede: ${selectedMenuDetails.sede}`}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowMenuDetails(false)}
+                className="text-gray-500 hover:text-gray-700 transition-colors"
+              >
+                <X className="h-6 w-6" />
+              </button>
+            </div>
+
+            {/* Modal Content */}
+            <div className="p-6 space-y-6">
+              {/* Menu Basic Information */}
+              <Card className="border-purple-200">
+                <CardHeader>
+                  <CardTitle className="text-lg text-purple-900 flex items-center">
+                    <Sparkles className="h-5 w-5 mr-2" />
+                    Información del Menú
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                    <div>
+                      <span className="font-medium text-gray-600">Precio:</span>
+                      <p className="text-gray-800">{formatCurrency(selectedMenuDetails.menu.costo_total)}</p>
+                    </div>
+                    <div>
+                      <span className="font-medium text-gray-600">Kilocalorías:</span>
+                      <p className="text-gray-800">{Number(selectedMenuDetails.menu.kilocalorias_total).toFixed(1)} kcal</p>
+                    </div>
+                    <div>
+                      <span className="font-medium text-gray-600">Componentes:</span>
+                      <p className="text-gray-800">{selectedMenuDetails.menu.componentes.length}</p>
+                    </div>
+                    <div>
+                      <span className="font-medium text-gray-600">Tipo:</span>
+                      <p className="text-gray-800">{selectedMenuDetails.menu.tipo_menu_nombre}</p>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Component Classification */}
+              {(() => {
+                const { sopa, fondo, postre, bebida, acompañamiento } = classifyMenuComponents(selectedMenuDetails.menu.componentes)
+                return (
+                  <div className="space-y-4">
+                    {/* Sopa Section */}
+                    {sopa.length > 0 && (
+                      <Card className="border-orange-200">
+                        <CardHeader>
+                          <CardTitle className="text-lg text-orange-900 flex items-center">
+                            <div className="w-3 h-3 bg-orange-500 rounded-full mr-2"></div>
+                            Sopa
+                          </CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                          <div className="space-y-2">
+                            {sopa.map((comp, idx) => (
+                              <div key={idx} className="flex items-center justify-between p-3 bg-orange-50 rounded border">
+                                <div className="flex items-center">
+                                  <span className="w-2 h-2 bg-orange-500 rounded-full mr-3"></span>
+                                  <span className="text-gray-800">{getComponentName(comp.componente_id)}: {comp.receta_nombre}</span>
+                                </div>
+                                <div className="flex space-x-2">
+                                  {comp.unico && (
+                                    <Badge className="bg-orange-600 text-white">Único</Badge>
+                                  )}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </CardContent>
+                      </Card>
+                    )}
+
+                    {/* Fondo Section */}
+                    {fondo.length > 0 && (
+                      <Card className="border-blue-200">
+                        <CardHeader>
+                          <CardTitle className="text-lg text-blue-900 flex items-center">
+                            <div className="w-3 h-3 bg-blue-500 rounded-full mr-2"></div>
+                            Fondo
+                          </CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                          <div className="space-y-2">
+                            {fondo.map((comp, idx) => (
+                              <div key={idx} className="flex items-center justify-between p-3 bg-blue-50 rounded border">
+                                <div className="flex items-center">
+                                  <span className="w-2 h-2 bg-blue-500 rounded-full mr-3"></span>
+                                  <span className="text-gray-800">{getComponentName(comp.componente_id)}: {comp.receta_nombre}</span>
+                                </div>
+                                <div className="flex space-x-2">
+                                  {comp.unico && (
+                                    <Badge className="bg-blue-600 text-white">Único</Badge>
+                                  )}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </CardContent>
+                      </Card>
+                    )}
+
+                    {/* Postre Section */}
+                    {postre.length > 0 && (
+                      <Card className="border-purple-200">
+                        <CardHeader>
+                          <CardTitle className="text-lg text-purple-900 flex items-center">
+                            <div className="w-3 h-3 bg-purple-500 rounded-full mr-2"></div>
+                            Postre
+                          </CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                          <div className="space-y-2">
+                            {postre.map((comp, idx) => (
+                              <div key={idx} className="flex items-center justify-between p-3 bg-purple-50 rounded border">
+                                <div className="flex items-center">
+                                  <span className="w-2 h-2 bg-purple-500 rounded-full mr-3"></span>
+                                  <span className="text-gray-800">{getComponentName(comp.componente_id)}: {comp.receta_nombre}</span>
+                                </div>
+                                <div className="flex space-x-2">
+                                  {comp.unico && (
+                                    <Badge className="bg-purple-600 text-white">Único</Badge>
+                                  )}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </CardContent>
+                      </Card>
+                    )}
+
+                    {/* Bebida Section */}
+                    {bebida.length > 0 && (
+                      <Card className="border-cyan-200">
+                        <CardHeader>
+                          <CardTitle className="text-lg text-cyan-900 flex items-center">
+                            <div className="w-3 h-3 bg-cyan-500 rounded-full mr-2"></div>
+                            Bebida
+                          </CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                          <div className="space-y-2">
+                            {bebida.map((comp, idx) => (
+                              <div key={idx} className="flex items-center justify-between p-3 bg-cyan-50 rounded border">
+                                <div className="flex items-center">
+                                  <span className="w-2 h-2 bg-cyan-500 rounded-full mr-3"></span>
+                                  <span className="text-gray-800">{getComponentName(comp.componente_id)}: {comp.receta_nombre}</span>
+                                </div>
+                                <div className="flex space-x-2">
+                                  {comp.unico && (
+                                    <Badge className="bg-cyan-600 text-white">Único</Badge>
+                                  )}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </CardContent>
+                      </Card>
+                    )}
+
+                    {/* Acompañamiento Section */}
+                    {acompañamiento.length > 0 && (
+                      <Card className="border-yellow-200">
+                        <CardHeader>
+                          <CardTitle className="text-lg text-yellow-900 flex items-center">
+                            <div className="w-3 h-3 bg-yellow-500 rounded-full mr-2"></div>
+                            Acompañamiento
+                          </CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                          <div className="space-y-2">
+                            {acompañamiento.map((comp, idx) => (
+                              <div key={idx} className="flex items-center justify-between p-3 bg-yellow-50 rounded border">
+                                <div className="flex items-center">
+                                  <span className="w-2 h-2 bg-yellow-500 rounded-full mr-3"></span>
+                                  <span className="text-gray-800">{getComponentName(comp.componente_id)}: {comp.receta_nombre}</span>
+                                </div>
+                                <div className="flex space-x-2">
+                                  {comp.unico && (
+                                    <Badge className="bg-yellow-600 text-white">Único</Badge>
+                                  )}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </CardContent>
+                      </Card>
+                    )}
+                  </div>
+                )
+              })()}
+
+              {/* Action Buttons */}
+              <div className="flex justify-end space-x-4 pt-4 border-t border-gray-200">
+                <Button
+                  variant="outline"
+                  onClick={() => setShowMenuDetails(false)}
+                  className="border-gray-300 text-gray-700 hover:bg-gray-50"
+                >
+                  Cerrar
                 </Button>
               </div>
             </div>
