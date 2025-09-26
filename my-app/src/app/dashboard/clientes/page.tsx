@@ -74,6 +74,7 @@ export default function ClientesPage()  {
     isConditionalPair?: boolean
     conditionalPairId?: string
   }>>([])
+
   const [newMenuComponents, setNewMenuComponents] = useState<Array<{
     componente_id: number | null
     unico: boolean
@@ -208,6 +209,7 @@ export default function ClientesPage()  {
     const componentType = componentTypes.find(type => type.id === componentId)
     return componentType ? componentType.nombre : `Componente ${componentId}`
   }
+
 
   // Menu creation functions
   const openCreateMenu = () => {
@@ -490,8 +492,8 @@ export default function ClientesPage()  {
       setShowCreateMenu(false)
       resetMenuForm()
 
-      // Refresh the client menus
-      fetchClientMenus(selectedClient.id)
+      // Refresh the client menus and components
+      await fetchClientMenus(selectedClient.id)
       
     } catch (error) {
       console.error('Error creating menu:', error)
