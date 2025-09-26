@@ -63,6 +63,10 @@ export default function MenuGenerator() {
   const [previousFechaInicio, setPreviousFechaInicio] = useState("")
   const [previousFechaFin, setPreviousFechaFin] = useState("")
   const [previousSelectedDates, setPreviousSelectedDates] = useState<string[]>([])
+  
+  // Calendar navigation state
+  const [currentCalendarMonth, setCurrentCalendarMonth] = useState(new Date().getMonth())
+  const [currentCalendarYear, setCurrentCalendarYear] = useState(new Date().getFullYear())
   const [clientesSeleccionados, setClientesSeleccionados] = useState<number[]>([])
   const [clientes, setClientes] = useState<Cliente[]>([])
   const [loading, setLoading] = useState(false)
@@ -229,10 +233,34 @@ export default function MenuGenerator() {
     setIsSelectingRange(false)
   }
 
+  const goToPreviousMonth = () => {
+    if (currentCalendarMonth === 0) {
+      setCurrentCalendarMonth(11)
+      setCurrentCalendarYear(currentCalendarYear - 1)
+    } else {
+      setCurrentCalendarMonth(currentCalendarMonth - 1)
+    }
+  }
+
+  const goToNextMonth = () => {
+    if (currentCalendarMonth === 11) {
+      setCurrentCalendarMonth(0)
+      setCurrentCalendarYear(currentCalendarYear + 1)
+    } else {
+      setCurrentCalendarMonth(currentCalendarMonth + 1)
+    }
+  }
+
+  const goToToday = () => {
+    const today = new Date()
+    setCurrentCalendarMonth(today.getMonth())
+    setCurrentCalendarYear(today.getFullYear())
+  }
+
   const generateCalendarDays = () => {
     const today = new Date()
-    const year = today.getFullYear()
-    const month = today.getMonth()
+    const year = currentCalendarYear
+    const month = currentCalendarMonth
     const firstDay = new Date(year, month, 1)
     const lastDay = new Date(year, month + 1, 0)
     const startDate = firstDay.getDate()
@@ -411,7 +439,7 @@ export default function MenuGenerator() {
       
       return () => clearTimeout(timeoutId)
     }
-  }, [showCalendar, selectedDates, fechaInicio, fechaFin, isSelectingRange, isRangeComplete])
+  }, [showCalendar, selectedDates, fechaInicio, fechaFin, isSelectingRange, isRangeComplete, currentCalendarMonth, currentCalendarYear])
 
 
 
@@ -1127,6 +1155,33 @@ export default function MenuGenerator() {
                       </button>
                     </div>
                     
+                    {/* Month Navigation */}
+                    <div className="flex items-center justify-between mb-3">
+                      <button
+                        type="button"
+                        onClick={goToPreviousMonth}
+                        className="p-1 rounded hover:bg-gray-100 text-gray-600 hover:text-gray-800"
+                        title="Mes anterior"
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                      </button>
+                      
+                      <span className="text-sm font-medium text-gray-800">
+                        {new Date(currentCalendarYear, currentCalendarMonth).toLocaleDateString('es-ES', { 
+                          month: 'long', 
+                          year: 'numeric' 
+                        })}
+                      </span>
+                      
+                      <button
+                        type="button"
+                        onClick={goToNextMonth}
+                        className="p-1 rounded hover:bg-gray-100 text-gray-600 hover:text-gray-800"
+                        title="Mes siguiente"
+                      >
+                        <ChevronRight className="h-4 w-4" />
+                      </button>
+                    </div>
                     
                     {/* Calendar Grid */}
                     <div className="grid grid-cols-7 gap-1 text-xs">
@@ -1142,7 +1197,14 @@ export default function MenuGenerator() {
                     </div>
                     
                     {/* Calendar Actions */}
-                    <div className="flex justify-end mt-3 pt-3 border-t border-gray-200">
+                    <div className="flex justify-between mt-3 pt-3 border-t border-gray-200">
+                      <button
+                        type="button"
+                        onClick={goToToday}
+                        className="px-3 py-1 text-xs bg-purple-100 text-purple-700 rounded hover:bg-purple-200 font-medium"
+                      >
+                        Hoy
+                      </button>
                       <div className="flex gap-2">
                         {isRangeComplete && (
                           <button
