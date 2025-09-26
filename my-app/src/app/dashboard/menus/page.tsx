@@ -58,7 +58,6 @@ export default function MenuGenerator() {
   const [isSelectingRange, setIsSelectingRange] = useState(false)
   const [isRangeComplete, setIsRangeComplete] = useState(false)
   const [calendarDays, setCalendarDays] = useState<React.ReactElement[]>([])
-  const [dias, setDias] = useState<number>(7)
   const [clientesSeleccionados, setClientesSeleccionados] = useState<number[]>([])
   const [clientes, setClientes] = useState<Cliente[]>([])
   const [loading, setLoading] = useState(false)
@@ -1236,19 +1235,6 @@ export default function MenuGenerator() {
             )}
           </div>
 
-          {/* Days input for simple generator */}
-          <div className="space-y-2">
-            <Label htmlFor="dias" className="text-purple-700 font-medium">Días a generar (nuevo)</Label>
-            <Input
-              id="dias"
-              type="number"
-              min={1}
-              max={31}
-              value={dias}
-              onChange={(e) => setDias(Math.max(1, Math.min(31, Number(e.target.value))))}
-              className="border-purple-200 focus:border-purple-500 focus:ring-purple-500 max-w-[200px]"
-            />
-          </div>
 
           {error && (
             <Alert className="border-red-200 bg-red-50">
