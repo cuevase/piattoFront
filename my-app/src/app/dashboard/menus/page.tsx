@@ -58,6 +58,11 @@ export default function MenuGenerator() {
   const [isSelectingRange, setIsSelectingRange] = useState(false)
   const [isRangeComplete, setIsRangeComplete] = useState(false)
   const [calendarDays, setCalendarDays] = useState<React.ReactElement[]>([])
+  
+  // Store previous state for calendar cancellation
+  const [previousFechaInicio, setPreviousFechaInicio] = useState("")
+  const [previousFechaFin, setPreviousFechaFin] = useState("")
+  const [previousSelectedDates, setPreviousSelectedDates] = useState<string[]>([])
   const [clientesSeleccionados, setClientesSeleccionados] = useState<number[]>([])
   const [clientes, setClientes] = useState<Cliente[]>([])
   const [loading, setLoading] = useState(false)
@@ -192,13 +197,21 @@ export default function MenuGenerator() {
   }
 
   const handleInputClick = () => {
+    // Save current state before opening calendar
+    setPreviousFechaInicio(fechaInicio)
+    setPreviousFechaFin(fechaFin)
+    setPreviousSelectedDates([...selectedDates])
     setShowCalendar(true)
   }
 
   const handleCalendarClose = () => {
-    if (!isSelectingRange && !isRangeComplete) {
-      setShowCalendar(false)
-    }
+    // Restore previous state when closing calendar
+    setFechaInicio(previousFechaInicio)
+    setFechaFin(previousFechaFin)
+    setSelectedDates([...previousSelectedDates])
+    setShowCalendar(false)
+    setIsSelectingRange(false)
+    setIsRangeComplete(false)
   }
 
 
@@ -407,9 +420,13 @@ export default function MenuGenerator() {
     const handleClickOutside = (event: MouseEvent) => {
       const target = event.target as Element
       if (showCalendar && !target.closest('.calendar-popup')) {
-        if (!isSelectingRange && !isRangeComplete) {
-          setShowCalendar(false)
-        }
+        // Restore previous state when clicking outside
+        setFechaInicio(previousFechaInicio)
+        setFechaFin(previousFechaFin)
+        setSelectedDates([...previousSelectedDates])
+        setShowCalendar(false)
+        setIsSelectingRange(false)
+        setIsRangeComplete(false)
       }
     }
 
@@ -417,7 +434,7 @@ export default function MenuGenerator() {
       document.addEventListener('mousedown', handleClickOutside)
       return () => document.removeEventListener('mousedown', handleClickOutside)
     }
-  }, [showCalendar, isSelectingRange, isRangeComplete])
+  }, [showCalendar, previousFechaInicio, previousFechaFin, previousSelectedDates])
 
   // Cleanup job when component unmounts
   useEffect(() => {
@@ -1125,14 +1142,7 @@ export default function MenuGenerator() {
                     </div>
                     
                     {/* Calendar Actions */}
-                    <div className="flex justify-between mt-3 pt-3 border-t border-gray-200">
-                      <button
-                        type="button"
-                        onClick={clearDateSelection}
-                        className="text-red-500 hover:text-red-700 text-sm"
-                      >
-                        Limpiar
-                      </button>
+                    <div className="flex justify-end mt-3 pt-3 border-t border-gray-200">
                       <div className="flex gap-2">
                         {isRangeComplete && (
                           <button
